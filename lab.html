@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>証明写真機</title>
+<meta name="claude:search" content="A Japanese ID photo booth (証明写真機, purikura style) that runs in the browser. It opens the camera, takes eight photos, one every two seconds, or one photo repeated eight times, puts each on a blue ID-photo backdrop on a graph-paper print sheet, and makes a vertical short video and a printable sheet to save. White graph paper, sky-blue gradients and blue handwriting.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yomogi&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light;--blue:#2f7fd0;--ink:#1d2b38;--red:#b3173f;--pen:#2546b8}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;color:var(--ink);font:500 16px/1.55 "Zen Kaku Gothic New","Noto Sans TC","PingFang TC",sans-serif;background-color:#fff;
+background-image:linear-gradient(#7e90a0 1px,transparent 1px),linear-gradient(90deg,#7e90a0 1px,transparent 1px),linear-gradient(#e4e7e8 1px,transparent 1px),linear-gradient(90deg,#e4e7e8 1px,transparent 1px);background-size:40px 40px,40px 40px,8px 8px,8px 8px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border:1.5px solid var(--ink);background:#fff;border-radius:3px;padding:6px 14px}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+main{min-height:100%;display:grid;grid-template-columns:auto minmax(0,400px);gap:32px;justify-content:center;align-items:center;padding:16px}
+#stage{position:relative;height:min(calc(100vh - 32px),940px);aspect-ratio:9/16;background:#fff;box-shadow:0 0 0 1.5px var(--ink),0 14px 34px #1d2b3840}
+#stage>canvas,#stage>video{position:absolute;inset:0;width:100%;height:100%;display:block}
+#say{position:absolute;left:0;right:0;top:9.5%;text-align:center;pointer-events:none;color:#fff}
+#say b{display:inline-block;background:var(--blue);padding:2px 16px;font-size:22px;font-weight:900}
+#cnt{position:absolute;left:0;right:0;top:44%;text-align:center;font-size:56px;font-weight:900;line-height:1;color:#fff;text-shadow:0 2px 14px #0007;pointer-events:none}
+#stop{position:absolute;left:8px;top:8px;min-height:44px}
+#panel{background:#fff;border:1.5px solid var(--ink);padding:20px}
+h1{margin:0;font-size:38px;line-height:1.05;font-weight:900}
+#lead{font:400 20px/1.4 Yomogi,"Noto Sans TC",cursive;color:var(--pen);margin:6px 0 14px}
+fieldset{border:0;padding:0;margin:0 0 14px}
+legend,label.t{font-weight:700;font-size:14px;padding:0;display:block;margin-bottom:5px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#modes button{flex:1;font-weight:700;padding:6px 8px}
+.sw{flex:1;padding:0;overflow:hidden;font-size:14px;font-weight:700}
+.sw i{display:block;height:34px}
+.sw span{display:block;padding:4px}
+[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--red);border-color:var(--red)}
+#word{width:100%;min-height:44px;font-size:16px;padding:0 10px;border:1.5px solid var(--ink);border-radius:3px;color:var(--pen)}
+small{font-size:13px;display:block;color:#4a5a68;line-height:1.5}
+.go{width:100%;background:var(--blue);border-color:var(--blue);color:#fff;font-weight:900;font-size:19px;min-height:56px}
+.go:disabled{opacity:.55;cursor:default}
+.alt{width:100%;margin-top:8px}
+#msg{color:var(--red);font-weight:700;font-size:14px;margin:8px 0 0;min-height:1.5em}
+#sheetImg{width:100%;display:block;border:1px solid var(--ink);margin:12px 0}
+@media(max-width:760px){
+ main{grid-template-columns:minmax(0,1fr);gap:14px;padding:14px 16px;align-items:start}
+ #stage{height:auto;width:min(100%,calc(62vh*9/16));margin:auto}
+ #panel{padding:16px}
+ #setup{display:flex;flex-direction:column}#setup h1,#lead{order:-2}#go,#pick{order:-1}#pick{margin:8px 0 18px}
+}
+.rec{overflow:hidden}
+.rec #panel{visibility:hidden}
+.rec #stage{position:fixed;z-index:9;inset:0;margin:auto;width:min(100vw,calc(100vh*9/16));height:auto;box-shadow:0 0 0 200vmax #1b5f9f}
+@supports(height:1svh){@media(max-width:760px){#stage{width:min(100%,calc(62svh*9/16))}}.rec #stage{width:min(100vw,calc(100svh*9/16))}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div id="stage">
+    <canvas id="cv" width="1080" height="1920" role="img" aria-label="證件照機畫面"></canvas>
+    <video id="out" playsinline loop muted autoplay hidden></video>
+    <div id="say" hidden><b></b></div>
+    <div id="cnt" hidden></div>
+    <button id="stop" hidden>取消</button>
+  </div>
+  <section id="panel">
+    <div id="setup">
+      <h1>証明写真機</h1>
+      <p id="lead">拍八張，印一張</p>
+      <fieldset><legend>拍攝方式</legend><div class="row" id="modes"><button data-m="multi">拍八張不同的</button><button data-m="one">拍一次印八張</button></div></fieldset>
+      <fieldset><legend>底色</legend><div class="row" id="looks"></div></fieldset>
+      <fieldset><label class="t" for="word">照片旁的手寫字</label><input id="word" maxlength="16" value="今日の顔、保存版。"></fieldset>
+      <fieldset class="row"><button id="cut" aria-pressed="true">換成證件照底</button></fieldset>
+      <button class="go" id="go">打開鏡頭</button>
+      <button class="alt" id="pick">改用相簿照片</button>
+      <input id="file" type="file" accept="image/*" multiple hidden>
+    </div>
+    <div id="done" hidden>
+      <h1>印好了</h1>
+      <img id="sheetImg" alt="八張證件照的相紙">
+      <button class="go" id="sv">儲存影片</button>
+      <button class="alt" id="sp">儲存相紙照片</button>
+      <button class="alt" id="re">再拍一次</button>
+      <small id="tip" style="margin-top:10px"></small>
+    </div>
+    <p id="msg" role="status"></p>
+    <small>閃光那一下停住不動，邊緣會最乾淨。影像只在這台裝置上處理，不會上傳。</small>
+  </section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),W=1080,H=1920,cv=$('cv'),g=cv.getContext('2d',{alpha:false});
+const GO='"Zen Kaku Gothic New","Noto Sans TC",sans-serif',PEN='Yomogi,"Noto Sans TC","PingFang TC",cursive';
+// 要加新底色：在這裡加一行。top/bot 是漸層上下色，tone 是照片調色
+const LOOKS=[
+ {id:'blue',name:'藍底',top:'#4a90d9',bot:'#ffffff',tone:'clean'},
+ {id:'pink',name:'平成粉',top:'#f39ab8',bot:'#fff5f6',tone:'heisei'},
+ {id:'gray',name:'黑白',top:'#8d9296',bot:'#f4f4f2',tone:'mono'}];
+// 八個姿勢提示，只顯示在畫面上，不會錄進影片
+const POSES=['正經臉','嘴角微笑','比 YA','側臉','鬼臉','嚇一跳','閉眼睛','大笑'];
+const BEAT=.5; // 秒。下面兩種拍法的數字都以它為單位
+// n 拍幾次、lead 第一張前的倒數、per 每張間隔、hold 最晚等照片洗好的時間點、show 大圖、final 整張相紙、end 結束
+const MODES={
+ multi:{n:8,lead:4,per:4,hold:34,show:34,final:38,end:44,tag:'拍八張，印一張'},   // 每 2 秒一張，共 22 秒
+ one:{n:1,lead:6,per:4,hold:8,show:14,final:17,end:23,tag:'拍一次，八格都一樣'}}; // 倒數 3 秒拍一張，共 11.5 秒
+const T=()=>MODES[S.mode]||MODES.multi;
+const VIEW={x:60,y:150,w:960,h:1040},PW=600,PH=800;
+
+let S={mode:'multi',look:'blue',word:$('word').value,cut:true};
+try{S={...S,...JSON.parse(localStorage.getItem('booth')||'{}')}}catch(e){}
+const save=()=>{try{localStorage.setItem('booth',JSON.stringify(S))}catch(e){}};
+const look=()=>LOOKS.find(l=>l.id===S.look)||LOOKS[0];
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const video=document.createElement('video');video.playsInline=true;video.muted=true;
+let stream=null,album=null,photos=[],run=null,result=null,sheetC=null;
+
+/* ---------- 相紙 ---------- */
+function paper(c,w,h,u){
+ c.fillStyle='#fff';c.fillRect(0,0,w,h);
+ for(const [step,col,lw] of [[u,'#dfe3e5',1],[u*5,'#73869a',Math.max(1,u/7)]]){
+  c.strokeStyle=col;c.lineWidth=lw;c.beginPath();
+  for(let x=step/2;x<w;x+=step){c.moveTo(x,0);c.lineTo(x,h)}
+  for(let y=step/2;y<h;y+=step){c.moveTo(0,y);c.lineTo(w,y)}
+  c.stroke()}
+}
+function grad(c,x,y,w,h){const l=look(),q=c.createLinearGradient(0,y,0,y+h);q.addColorStop(0,l.top);q.addColorStop(1,l.bot);c.fillStyle=q;c.fillRect(x,y,w,h)}
+function text(c,s,x,y,size,font,col,max,wt=700){c.font=`${wt} ${size}px ${font}`;const m=c.measureText(s).width;if(max&&m>max)c.font=`${wt} ${size*max/m}px ${font}`;c.fillStyle=col;c.fillText(s,x,y);if(font===PEN){c.strokeStyle=col;c.lineWidth=size*.035;c.lineJoin='round';c.strokeText(s,x,y)}return Math.min(m,max||m)}
+function tri(c,x,y,s,up){c.fillStyle='#34506b';c.beginPath();c.moveTo(x-s,y);c.lineTo(x+s,y);c.lineTo(x,y+(up?-1.7:1.7)*s);c.fill()}
+function side(c,x,y,w,h){ // 右側直排：手寫字、收據、聯絡欄
+ c.save();c.translate(x,y+h);c.rotate(-Math.PI/2);c.textBaseline='middle';c.textAlign='left';
+ const hx=h*.46,hw=h*.53;
+ text(c,'証明写真',hx,w*.17,w*.25,PEN,'#2546b8',hw,400);
+ text(c,S.word,hx,w*.42,w*.15,PEN,'#2546b8',hw,400);
+ ['まばたき したかも','でも これも わたし','そのまま 貼っておく'].forEach((s,i)=>text(c,s,hx+h*.04,w*(.62+i*.125),w*.1,PEN,'#2546b8',hw*.9,400));
+ const rw=h*.41,ry=w*.08,rh=w*.38;
+ c.fillStyle='#fff';c.fillRect(0,ry,rw,rh);c.strokeStyle='#1d2b38';c.lineWidth=Math.max(1.5,w*.008);c.strokeRect(0,ry,rw,rh);
+ const d=new Date();
+ text(c,'領収書',rw*.04,ry+rh*.27,rh*.27,GO,'#1d2b38',rw*.3);
+ text(c,'¥1000',rw*.04,ry+rh*.7,rh*.32,GO,'#1d2b38',rw*.3,500);
+ text(c,`${d.getFullYear()}年 ${d.getMonth()+1}月 ${d.getDate()}日`,rw*.42,ry+rh*.27,rh*.2,GO,'#1d2b38',rw*.54,500);
+ c.fillStyle='#4a97d2';c.fillRect(0,w*.54,rw,w*.24);
+ text(c,'お問い合わせ先 XXXX-XXX-XXX',rw*.04,w*.665,w*.12,GO,'#fff',rw*.92);
+ c.restore();
+}
+function slotsLand(k){const a=[];for(let i=0;i<8;i++)a.push({x:(62+(i%4)*231)*k,y:(i<4?56:429)*k,w:224*k,h:298*k});return a}
+function slotsPort(){const a=[];for(let i=0;i<8;i++)a.push({x:56+(i%2)*334,y:52+(i>>1)*444,w:324,h:432});return a}
+function place(c,s,i){const p=photos[i];if(p)c.drawImage(p,s.x,s.y,s.w,s.h);else grad(c,s.x,s.y,s.w,s.h)}
+function land(k){ // 橫式相紙 1206×794 的 k 倍
+ const c=mk(1206*k,794*k),x=c.getContext('2d');paper(x,c.width,c.height,7.45*k);
+ const sl=slotsLand(k);sl.forEach((s,i)=>{place(x,s,i);const m=s.x+s.w/2;tri(x,m,s.y-14*k,5*k,false);tri(x,m,s.y+s.h+14*k,5*k,true)});
+ x.textBaseline='middle';
+ x.fillStyle='#fffc';x.fillRect(60*k,374*k,922*k,36*k);
+ const a=text(x,'履歴書・その他証明用',65*k,392*k,19*k,GO,'#1d2b38',0,900);
+ text(x,'（縦4.0cm×横3.0cm）',65*k+a,392*k,17*k,GO,'#1d2b38',0,500);
+ text(x,'ご利用のサイズに合わせてカットしてください。',478*k,383*k,13*k,GO,'#b3173f',500*k);
+ text(x,'太い線は5ミリごとの目安です。',478*k,401*k,13*k,GO,'#2f6fa8',500*k,500);
+ side(x,1000*k,50*k,196*k,690*k);return c}
+function port(){const c=mk(W,H),x=c.getContext('2d');paper(x,W,H,12);
+ slotsPort().forEach((s,i)=>place(x,s,i));
+ side(x,738,52,324,1764);x.textBaseline='middle';x.fillStyle='#fffc';x.fillRect(56,1832,660,40);
+ text(x,'履歴書・その他証明用（縦4.0cm×横3.0cm）',60,1852,30,GO,'#1d2b38',650,900);return c}
+
+/* ---------- 畫面 ---------- */
+let base=null,mini=null;const MK=960/1206,MY=1238;
+function fresh(){base=mk(W,H);const c=base.getContext('2d');paper(c,W,H,12);c.textBaseline='middle';
+ c.fillStyle='#fff';c.fillRect(60,50,960,76);text(c,'証明写真',76,90,58,GO,'#1d2b38',0,900);
+ mini=land(MK)}
+function cover(c,src,sw,sh,x,y,w,h,flip){const k=Math.max(w/sw,h/sh),cw=w/k,ch=h/k;c.save();c.beginPath();c.rect(x,y,w,h);c.clip();if(flip){c.translate(2*x+w,0);c.scale(-1,1)}c.drawImage(src,(sw-cw)/2,(sh-ch)/2,cw,ch,x,y,w,h);c.restore()}
+const src=i=>album?[album[i%album.length],album[i%album.length].width,album[i%album.length].height,false]:[video,video.videoWidth,video.videoHeight,true];
+function curtain(c){const {x,y,w,h}=VIEW;grad(c,x,y,w,h);
+ c.fillStyle='#24557f';c.fillRect(x,y+h-210,w,210);c.fillStyle='#183d5e';c.fillRect(x,y+h-60,w,60);
+ c.fillStyle='#d9dde0';c.fillRect(x+w/2-18,y+h-160,36,110);c.fillStyle='#b3173f';c.beginPath();c.ellipse(x+w/2,y+h-168,130,30,0,0,7);c.fill();c.fillStyle='#8f1030';c.fillRect(x+w/2-130,y+h-168,260,18);
+ const n=12,pw=w/n;for(let i=0;i<n;i++){const q=c.createLinearGradient(x+i*pw,0,x+(i+1)*pw,0);q.addColorStop(0,'#1f62a8');q.addColorStop(.45,'#5aa3e4');q.addColorStop(1,'#1f62a8');c.fillStyle=q;c.beginPath();c.moveTo(x+i*pw,y);c.lineTo(x+(i+1)*pw,y);c.lineTo(x+(i+1)*pw,y+h-250);c.quadraticCurveTo(x+(i+.5)*pw,y+h-222,x+i*pw,y+h-250);c.fill()}
+ c.fillStyle='#dfe4e8';c.fillRect(x,y,w,26);
+ c.fillStyle='#fff';c.fillRect(x+190,y+250,w-380,230);c.textAlign='center';c.textBaseline='middle';text(c,'証明写真',x+w/2,y+335,110,GO,'#1d2b38',w-430,900);text(c,'8枚 / カラー',x+w/2,y+432,44,GO,'#b3173f',0,700);c.textAlign='left'}
+function live(i,left){
+ g.drawImage(base,0,0);const {x,y,w,h}=VIEW,[s,sw,sh,f]=src(i);
+ if(sw)cover(g,s,sw,sh,x,y,w,h,f);else curtain(g);
+ g.textAlign='right';g.textBaseline='middle';text(g,`のこり ${left} 枚`,1004,90,40,GO,'#b3173f');g.textAlign='left';
+ if(sw){const pw=h*.75,px=x+(w-pw)/2;g.strokeStyle='#fff';g.lineWidth=5;for(const [a,b,dx,dy] of [[px,y+24,1,1],[px+pw,y+24,-1,1],[px,y+h-24,1,-1],[px+pw,y+h-24,-1,-1]]){g.beginPath();g.moveTo(a+dx*56,b);g.lineTo(a,b);g.lineTo(a,b+dy*56);g.stroke()}}
+ g.strokeStyle='#1d2b38';g.lineWidth=4;g.strokeRect(x,y,w,h);
+ g.drawImage(mini,60,MY);g.lineWidth=3;g.strokeRect(60,MY,mini.width,mini.height)}
+
+/* ---------- 去背與調色 ---------- */
+// 去背在 cut/worker2.js 裡跑。size 會依裝置速度自動挑：夠快用細的，慢的用省的
+const SLOW=+new URLSearchParams(location.search).get('slow')||2500; // 毫秒，一張超過這個時間就改用輕量版
+let wk=null,cutOK=null,size=[480,640],seq=0;const wait=new Map();
+const ask=raw=>new Promise((ok,no)=>{const id=++seq,im=raw.getContext('2d').getImageData(0,0,PW,PH);wait.set(id,{ok,no});wk.postMessage({id,buf:im.data.buffer,w:PW,h:PH,W:size[0],H:size[1]},[im.data.buffer])});
+const mem={get:()=>{try{return localStorage.getItem('booth-cut')}catch(e){}},set:v=>{try{localStorage.setItem('booth-cut',v)}catch(e){}}};
+function boot(model,n){return new Promise((ok,no)=>{if(wk)wk.terminate();wait.clear();wk=new Worker('cut/worker2.js');wk.onerror=e=>no(Error(e.message||'worker'));
+ wk.onmessage=e=>{const m=e.data;if(m.ready)return ok();
+  if(m.load){if(!run&&!result)say(`去背準備中 ${m.load} / ${m.total}（第一次要下載約 ${m.mb} MB）`);return}
+  const w=wait.get(m.id);if(!w)return no(Error(m.error));wait.delete(m.id);m.error?w.no(Error(m.error)):w.ok(m.buf)};
+ wk.postMessage({model,n})})}
+async function speed(){const t=mk(PW,PH);t.getContext('2d').fillRect(0,0,PW,PH);await ask(t);const a=performance.now();await ask(t);return performance.now()-a}
+// 先試高品質；裝置不支援、太慢，或上次載到一半當掉（記成 trying），就改用輕量版
+let which='';
+function loadCut(){if(cutOK)return cutOK;
+ cutOK=(async()=>{const old=mem.get();
+  if(old!=='lite'&&old!=='trying'&&navigator.gpu){try{mem.set('trying');await boot('hq',4);const t=await speed();console.info('去背 hq',Math.round(t)+'ms');if(t>SLOW)throw Error('slow '+t);mem.set('hq');which='hq'}catch(e){console.info('改用輕量去背：'+e.message);mem.set('lite')}}
+  if(!which){try{await boot('lite',5);if(await speed()>2200)size=[384,512];which='lite'}catch(e){console.warn('去背無法使用',e)}}
+  if(!run&&!result)say('');return !!which})();return cutOK}
+function grade(im){const d=im.data,t=look().tone;for(let i=0;i<d.length;i+=4){let r=d[i]/255,q=d[i+1]/255,b=d[i+2]/255;
+  if(t==='mono'){let v=.3*r+.6*q+.1*b;v=Math.pow(v,.85);v=v+(v*v*(3-2*v)-v)*.7;r=q=b=v}
+  else if(t==='heisei'){r=1.12*Math.pow(r,.66);q=1.06*Math.pow(q,.7);b=1.1*Math.pow(b,.68)}
+  else{r=1.05*Math.pow(r,.8);q=1.04*Math.pow(q,.8);b=1.05*Math.pow(b,.78)}
+  d[i]=r*255;d[i+1]=q*255;d[i+2]=b*255}return im}
+async function develop(raw){const c=mk(PW,PH),x=c.getContext('2d');
+ if(S.cut&&await loadCut()){try{const im=grade(new ImageData(new Uint8ClampedArray(await ask(raw)),PW,PH)),p=mk(PW,PH);p.getContext('2d').putImageData(im,0,0);grad(x,0,0,PW,PH);x.drawImage(p,0,0);return c}catch(e){console.warn(e)}}
+ x.putImageData(grade(raw.getContext('2d').getImageData(0,0,PW,PH)),0,0);return c}
+function snap(i){const c=mk(PW,PH),[s,sw,sh,f]=src(i),x=c.getContext('2d');
+ // 和取景框同一塊範圍：先算取景框裁切，再取中間 3:4
+ const k=Math.max(VIEW.w/sw,VIEW.h/sh),ch=VIEW.h/k,cw=ch*.75;if(f){x.translate(PW,0);x.scale(-1,1)}x.drawImage(s,(sw-cw)/2,(sh-ch)/2,cw,ch,0,0,PW,PH);return c}
+
+/* ---------- 錄影 ---------- */
+const MIME=['video/mp4;codecs=avc1.640028','video/mp4;codecs=avc1.4d0028','video/mp4;codecs=avc1.42E028','video/mp4','video/webm;codecs=vp9','video/webm'];
+const say=m=>{$('msg').textContent=m||''};
+async function shoot(){
+ const mime=window.MediaRecorder&&cv.captureStream&&MIME.find(m=>MediaRecorder.isTypeSupported(m));
+ if(!mime)return say('這個瀏覽器不能錄影，請改用最新版的 Safari 或 Chrome。');
+ $('go').disabled=true;if(S.cut){const ok=await loadCut();say(ok?'':'這台裝置無法去背，這次會保留原本的背景。')}
+ photos=[];fresh();document.body.classList.add('rec');for(const i of ['say','cnt','stop'])$(i).hidden=false;
+ const bs=BEAT,{n:N,lead:LEAD,per:PER,hold:HOLD,show:SHOW,final:FINAL,end:END}=T(),one=N===1,rec=new MediaRecorder(cv.captureStream(30),{mimeType:mime,videoBitsPerSecond:12e6}),chunks=[];
+ rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+ const me=run={rec,dead:false};live(0,N);
+ await new Promise(r=>{rec.onstart=r;rec.start(500)});
+ let t0=performance.now(),taken=0,times=[],dev=[],finalC=null,held=false;const jobs=[];
+ const loop=now=>{if(me.dead||held)return;const b=Math.max(0,(now-t0)/1000/bs);
+  while(taken<N&&b>=LEAD+PER*taken){const i=taken++;times[i]=b;jobs.push(develop(snap(i)).then(p=>{if(me.dead)return;const at=Math.min(HOLD,(performance.now()-t0)/1000/bs);
+   for(const k of one?[0,1,2,3,4,5,6,7]:[i]){photos[k]=p;dev[k]=one?at+k*.5:at;const s=slotsLand(MK)[k];mini.getContext('2d').drawImage(p,s.x,s.y,s.w,s.h)}}))}
+  // 照片還沒洗完就先暫停錄影，等好了再接著錄，成品的節奏不會跑掉
+  if(b>=HOLD&&photos.filter(Boolean).length<8){held=true;const p0=performance.now();if(rec.state==='recording')rec.pause();$('say').hidden=false;$('say').firstChild.textContent='沖印中，請稍等';
+   Promise.all(jobs).then(()=>{if(me.dead)return;t0+=performance.now()-p0;held=false;$('say').hidden=true;rec.resume();requestAnimationFrame(loop)});return}
+  if(b<SHOW){live(Math.min(taken,N-1),N-taken);
+   slotsLand(MK).forEach((s,i)=>{if(i<taken||one&&taken){const a=photos[i]?Math.min(1,Math.max(0,1-(b-dev[i])/1.2)):1;g.fillStyle=`rgba(255,255,255,${a})`;g.fillRect(60+s.x,MY+s.y,s.w,s.h)}else if(i===taken||one){g.strokeStyle='#b3173f';g.lineWidth=4+4*(1-b%1);g.strokeRect(60+s.x,MY+s.y,s.w,s.h)}});
+   if(taken){const a=1-(b-times[taken-1])/.7;if(a>0){g.fillStyle=`rgba(255,255,255,${a})`;g.fillRect(0,0,W,H)}}
+   const next=LEAD+PER*taken-b;$('say').hidden=$('cnt').hidden=taken>=N;$('say').firstChild.textContent=one?'看鏡頭':POSES[taken]||'';$('cnt').textContent=next<=3?Math.ceil(next):'';
+  }else if(b<FINAL){const i=one?0:Math.min(7,Math.floor((b-SHOW)*2)),p=photos[i],z=one?1+.012*(b-SHOW):1+.05*((b*2)%1);g.drawImage(base,0,0);
+   const w=990*z,h=w*4/3;g.fillStyle='#fff';g.fillRect((W-w)/2-18,(H-h)/2-18,w+36,h+36);if(p)g.drawImage(p,(W-w)/2,(H-h)/2,w,h);
+  }else{if(!finalC)finalC=port();const q=Math.min(1,(b-FINAL)/1.2),e=1-Math.pow(1-q,3);g.fillStyle=look().top;g.fillRect(0,0,W,H);g.drawImage(finalC,0,-H*(1-e));}
+  if(b<END)requestAnimationFrame(loop);else finish(me,rec,chunks,mime,jobs)};
+ requestAnimationFrame(loop)}
+function unrec(){document.body.classList.remove('rec');for(const i of ['say','cnt','stop'])$(i).hidden=true;$('go').disabled=false}
+async function finish(me,rec,chunks,mime,jobs){
+ await Promise.all(jobs);await new Promise(r=>{rec.onstop=r;rec.stop()});if(me.dead)return;run=null;unrec();shut();
+ const type=mime.split(';')[0],ext=type==='video/mp4'?'mp4':'webm';sheetC=land(2);
+ const png=await new Promise(r=>sheetC.toBlob(r,'image/png'));
+ result={vid:new Blob(chunks,{type}),png,ext,url:null};result.url=URL.createObjectURL(result.vid);result.purl=URL.createObjectURL(png);
+ $('out').src=result.url;$('out').hidden=false;$('out').play().catch(()=>{});$('sheetImg').src=result.purl;
+ $('setup').hidden=true;$('done').hidden=false;
+ $('tip').textContent=(ext==='webm'?'這個瀏覽器輸出的是 WebM，IG 可能不收，手機請用 Safari 或 Chrome。':'')}
+function cancel(m){if(!run)return;const r=run;r.dead=true;run=null;try{r.rec.stop()}catch(e){}photos=[];fresh();unrec();say(m);idle()}
+function shut(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;album=null;label()}
+function idle(){if(run||result)return;live(0,T().n);if(stream)requestAnimationFrame(idle)}
+function label(){$('go').textContent=stream||album?'開始拍':'打開鏡頭'}
+
+/* ---------- 操作 ---------- */
+$('go').onclick=async()=>{say('');
+ if(stream||album)return shoot();
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1920},height:{ideal:1080}},audio:false});
+  video.srcObject=stream;await video.play();label();if(S.cut)loadCut();idle();$('stage').scrollIntoView({block:'nearest'})
+ }catch(e){stream=null;say(e.name==='NotFoundError'?'找不到鏡頭，可以改用相簿照片。':'沒辦法開鏡頭。請允許使用相機；如果是在 IG 或 Claude app 裡，改用 Safari 或 Chrome 打開。')}};
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const fs=[...e.target.files].slice(0,8);e.target.value='';if(!fs.length)return;const a=[];
+ for(const f of fs){try{const im=new Image();im.src=URL.createObjectURL(f);await im.decode();const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=mk(im.naturalWidth*k|0,im.naturalHeight*k|0);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);a.push(c)}catch(_){}}
+ if(!a.length)return say('這些照片打不開，請換 JPG 或 PNG。');shut();album=a;label();say(`已放入 ${a.length} 張照片${S.mode==='one'?'，會用第一張印滿八格':a.length<8?'，不足八張會重複使用':''}。`);idle()};
+$('stop').onclick=()=>cancel('已取消。');
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel('拍攝中離開了頁面，請重拍一次。')});
+$('re').onclick=()=>{URL.revokeObjectURL(result.url);URL.revokeObjectURL(result.purl);result=null;photos=[];$('out').hidden=true;$('out').removeAttribute('src');$('done').hidden=true;$('setup').hidden=false;say('');fresh();idle()};
+async function keep(blob,name){say('');
+ try{if(window.claude&&claude.use){const d=await claude.use('downloads');if(d){await d.save({filename:name,data:blob});return}}
+  const f=new File([blob],name,{type:blob.type});
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)
+ }catch(e){if(e.name!=='AbortError')say('沒有存成功，再按一次試試。')}}
+$('sv').onclick=()=>keep(result.vid,'shomei-video.'+result.ext);$('sp').onclick=()=>keep(result.png,'shomei-sheet.png');
+$('looks').innerHTML=LOOKS.map(l=>`<button class="sw" data-l="${l.id}"><i style="background:linear-gradient(${l.top},${l.bot})"></i><span>${l.name}</span></button>`).join('');
+function sync(redraw=true){document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mode));$('lead').textContent=T().tag;document.querySelectorAll('.sw').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===S.look));$('cut').setAttribute('aria-pressed',S.cut);
+ save();if(redraw){fresh();if(!stream)idle()}}
+$('looks').onclick=e=>{const b=e.target.closest('.sw');if(b){S.look=b.dataset.l;sync()}};
+$('modes').onclick=e=>{const b=e.target.closest('button');if(b){S.mode=b.dataset.m;sync()}};
+$('cut').onclick=()=>{S.cut=!S.cut;sync(false)};
+$('word').value=S.word;$('word').oninput=e=>{S.word=e.target.value;save();fonts()};
+function fonts(){const all='証明写真まばたきしたかもでもこれもわたしそのまま貼っておく'+S.word;fresh();if(!stream)idle();
+ Promise.all([document.fonts.load('400 40px Yomogi',all),...[500,700,900].map(w=>document.fonts.load(w+' 40px "Zen Kaku Gothic New"','履歴書その他証明用写真縦横領収年月日お問い合わせ先ご利用のサイズに合わせてカットしてください太い線は5ミリごとの目安ですこり枚カラー0123456789X-¥'))]).then(()=>{if(!run&&!result){fresh();if(!stream)idle()}},()=>{})}
+sync();fonts();
+}
+</script>
+</body>
+</html>

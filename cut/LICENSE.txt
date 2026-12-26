@@ -1,2 +1,3 @@
+hq/person-*.bin: Ormbg (https://huggingface.co/schirrmacher/ormbg), ONNX conversion by onnx-community, weights re-packed to 8-bit for this site. Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
 model-1.js to model-5.js (fp16 weights, base64): MODNet (https://github.com/ZHKKKe/MODNet), ONNX conversion by Xenova (https://huggingface.co/Xenova/modnet). Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
 ort*: ONNX Runtime Web (https://github.com/microsoft/onnxruntime), Copyright Microsoft Corporation. MIT License: https://opensource.org/license/mit
