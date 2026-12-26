@@ -5,4 +5,4 @@
 影像都在使用者的裝置上處理，不會上傳。
 
 - `index.html`：整個頁面。底色、姿勢提示、拍攝秒數都在程式最上面，可以直接改。
-- `cut/`：去背用的程式和模型（MODNet、ONNX Runtime Web，授權見 `cut/LICENSE.txt`）。
+- `cut/`：去背用的程式和模型。`hq/` 是高品質版（Ormbg，需要顯示卡加速），`model-*.js` 是輕量版（MODNet），會自動選（授權見 `cut/LICENSE.txt`）。

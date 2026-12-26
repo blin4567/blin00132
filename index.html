@@ -183,17 +183,23 @@ function live(i,left){
 
 /* ---------- 去背與調色 ---------- */
 // 去背在 cut/worker.js 裡跑。size 會依裝置速度自動挑：夠快用細的，慢的用省的
+const SLOW=+new URLSearchParams(location.search).get('slow')||2500; // 毫秒，一張超過這個時間就改用輕量版
 let wk=null,cutOK=null,size=[480,640],seq=0;const wait=new Map();
-const ask=raw=>new Promise((ok,no)=>{const id=++seq,im=raw.getContext('2d').getImageData(0,0,PW,PH);wait.set(id,{ok,no});wk.postMessage({id,buf:im.data.buffer,w:PW,h:PH,W:size[0],H:size[1]},[im.data.buffer])});
+const ask=raw=>new Promise((ok,no)=>{const id=++seq,im=raw.getContext('2d').getImageData(0,0,PW,PH);wait.set(id,{ok,no});setTimeout(()=>{if(wait.delete(id))no(Error('timeout'))},20000);wk.postMessage({id,buf:im.data.buffer,w:PW,h:PH,W:size[0],H:size[1]},[im.data.buffer])});
+const mem={get:()=>{try{return localStorage.getItem('booth-cut')}catch(e){}},set:v=>{try{localStorage.setItem('booth-cut',v)}catch(e){}}};
+function boot(model,n){return new Promise((ok,no)=>{if(wk)wk.terminate();wait.clear();wk=new Worker('cut/worker.js');wk.onerror=e=>no(Error(e.message||'worker'));
+ wk.onmessage=e=>{const m=e.data;if(m.ready)return ok();
+  if(m.load){if(!run&&!result)say(`去背準備中 ${m.load} / ${m.total}（第一次要下載約 ${m.mb} MB）`);return}
+  const w=wait.get(m.id);if(!w)return no(Error(m.error));wait.delete(m.id);m.error?w.no(Error(m.error)):w.ok(m.buf)};
+ wk.postMessage({model,n})})}
+async function speed(){const t=mk(PW,PH);t.getContext('2d').fillRect(0,0,PW,PH);await ask(t);const a=performance.now();await ask(t);return performance.now()-a}
+// 先試高品質；裝置不支援、太慢，或上次載到一半當掉（記成 trying），就改用輕量版
+let which='';
 function loadCut(){if(cutOK)return cutOK;
- cutOK=(async()=>{try{
-  await new Promise((ok,no)=>{wk=new Worker('cut/worker.js');wk.onerror=e=>no(Error(e.message||'worker'));
-   wk.onmessage=e=>{const m=e.data;if(m.ready)return ok();
-    if(m.load){if(!run&&!result)say(`去背準備中 ${m.load} / ${m.total}（第一次要下載約 17 MB）`);return}
-    const w=wait.get(m.id);if(!w)return no(Error(m.error));wait.delete(m.id);m.error?w.no(Error(m.error)):w.ok(m.buf)};
-   wk.postMessage({model:5})});
-  const t=mk(PW,PH);t.getContext('2d').fillRect(0,0,PW,PH);await ask(t);const a=performance.now();await ask(t);if(performance.now()-a>2200)size=[384,512];
-  if(!run&&!result)say('');return true}catch(e){console.warn('去背無法使用',e);if(!run&&!result)say('');return false}})();return cutOK}
+ cutOK=(async()=>{const old=mem.get();
+  if(old!=='lite'&&old!=='trying'&&navigator.gpu){try{mem.set('trying');await boot('hq',4);const t=await speed();console.info('去背 hq',Math.round(t)+'ms');if(t>SLOW)throw Error('slow '+t);mem.set('hq');which='hq'}catch(e){console.info('改用輕量去背：'+e.message);mem.set('lite')}}
+  if(!which){try{await boot('lite',5);if(await speed()>2200)size=[384,512];which='lite'}catch(e){console.warn('去背無法使用',e)}}
+  if(!run&&!result)say('');return !!which})();return cutOK}
 function grade(im){const d=im.data,t=look().tone;for(let i=0;i<d.length;i+=4){let r=d[i]/255,q=d[i+1]/255,b=d[i+2]/255;
   if(t==='mono'){let v=.3*r+.6*q+.1*b;v=Math.pow(v,.85);v=v+(v*v*(3-2*v)-v)*.7;r=q=b=v}
   else if(t==='heisei'){r=1.12*Math.pow(r,.66);q=1.06*Math.pow(q,.7);b=1.1*Math.pow(b,.68)}
